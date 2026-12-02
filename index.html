@@ -1,0 +1,1911 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D Tactical Tank Arena</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800;900&family=Noto+Sans+KR:wght@300;500;700;900&display=swap');
+        
+        body {
+            font-family: 'Noto Sans KR', 'Orbitron', sans-serif;
+            background-color: #0b0f19;
+            color: #e5e7eb;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        /* Custom Scrollbars */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.8);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #3b82f6;
+            border-radius: 3px;
+        }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .glow-blue {
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.4);
+        }
+
+        .glow-amber {
+            box-shadow: 0 0 20px rgba(245, 158, 11, 0.4);
+        }
+
+        canvas {
+            display: block;
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col justify-center items-center relative overflow-hidden bg-slate-950">
+
+    
+    <!-- TOP NAVIGATION BAR / STATUS (IN-GAME / LOBBY) -->
+    <header id="top-bar" class="absolute top-0 left-0 right-0 z-50 px-6 py-3 flex justify-between items-center glass-panel border-b border-slate-800">
+        <div class="flex items-center gap-4">
+            <div class="flex items-center gap-2 text-blue-400 font-black text-xl font-orbitron tracking-wider">
+                <i class="fa-solid fa-shield-halved text-2xl text-amber-500"></i>
+                TANK ARENA <span class="text-xs text-slate-400 font-normal">v2.5 Tactical</span>
+            </div>
+            <div id="user-badge" class="hidden items-center gap-2 bg-slate-800/80 px-3 py-1 rounded-full border border-slate-700 text-xs">
+                <i class="fa-solid fa-user text-blue-400"></i>
+                <span id="user-display-name" class="font-bold text-slate-200">Player</span>
+                <span id="user-level-badge" class="bg-blue-600 text-white text-[10px] px-1.5 py-0.5 rounded-full font-orbitron">Lv.1</span>
+            </div>
+        </div>
+
+        <!-- ECONOMY & LOBBY CONTROLS -->
+        <div class="flex items-center gap-4">
+            <div id="coin-display" class="flex items-center gap-2 bg-amber-950/40 border border-amber-600/40 text-amber-400 px-3 py-1 rounded-full text-sm font-bold font-orbitron">
+                <i class="fa-solid fa-coins text-amber-400"></i>
+                <span id="player-coins">0</span> COINS
+            </div>
+            <button id="btn-open-shop" onclick="toggleShop(true)" class="hidden items-center gap-1.5 bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-slate-950 font-bold px-4 py-1.5 rounded-lg text-sm transition-all shadow-lg glow-amber cursor-pointer">
+                <i class="fa-solid fa-store"></i> 상점
+            </button>
+            <button id="btn-open-rank" onclick="toggleLeaderboard(true)" class="hidden items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold px-3 py-1.5 rounded-lg text-sm border border-slate-700 transition cursor-pointer">
+                <i class="fa-solid fa-trophy text-amber-400"></i> 랭킹
+            </button>
+            <button id="btn-open-settings" onclick="toggleSettings(true)" class="hidden items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold px-3 py-1.5 rounded-lg text-sm border border-slate-700 transition cursor-pointer">
+                <i class="fa-solid fa-gear text-slate-400"></i> 설정
+            </button>
+            <button id="btn-logout" onclick="logout()" class="hidden text-xs text-rose-400 hover:text-rose-300 underline ml-2 cursor-pointer">
+                로그아웃
+            </button>
+        </div>
+    </header>
+
+    <!-- 1. LOGIN / ACCOUNT REGISTRATION SCREEN -->
+    <div id="screen-auth" class="absolute inset-0 z-[60] flex items-center justify-center bg-slate-950/90 backdrop-blur-md">
+        <div class="w-full max-w-md glass-panel p-8 rounded-2xl border border-slate-800 shadow-2xl relative">
+            <div class="text-center mb-6">
+                <h1 class="text-3xl font-black text-white font-orbitron tracking-widest mb-1">TACTICAL TANK</h1>
+                <p class="text-slate-400 text-sm">닉네임과 비밀번호로 로그인하거나 계정을 생성하세요.</p>
+            </div>
+
+            <form id="auth-form" onsubmit="handleAuth(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 mb-1 uppercase tracking-wider">닉네임</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-user absolute left-3.5 top-3 text-slate-500"></i>
+                        <input id="auth-username" type="text" required placeholder="오감자" class="w-full bg-slate-900 border border-slate-700 rounded-lg pl-10 pr-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-blue-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 mb-1 uppercase tracking-wider">비밀번호</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-lock absolute left-3.5 top-3 text-slate-500"></i>
+                        <input id="auth-password" type="password" required placeholder="••••••••" class="w-full bg-slate-900 border border-slate-700 rounded-lg pl-10 pr-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-blue-500">
+                    </div>
+                </div>
+
+                <div id="auth-msg" class="text-xs text-rose-400 min-h-[1rem] text-center"></div>
+
+                <div class="pt-2 flex gap-3">
+                    <button type="submit" name="action" value="login" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-lg transition shadow-lg glow-blue text-sm">
+                        로그인
+                    </button>
+                    <button type="submit" name="action" value="register" class="flex-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold py-2.5 rounded-lg transition text-sm">
+                        계정 생성
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. GAME LOBBY & MODE SELECTION SCREEN -->
+    <div id="screen-lobby" class="hidden absolute inset-0 z-30 pt-20 px-8 pb-8 flex-col justify-between bg-slate-950/80">
+        <!-- TANK SELECTOR & DISPLAY CAROUSEL -->
+        <div class="flex-1 flex flex-col lg:flex-row gap-6 my-auto max-h-[85vh]">
+            <!-- TANK SELECTION LIST -->
+            <div class="lg:w-1/3 glass-panel rounded-2xl p-4 flex flex-col border border-slate-800 overflow-hidden">
+                <h2 class="text-lg font-bold text-white mb-3 flex items-center gap-2 border-b border-slate-800 pb-2">
+                    <i class="fa-solid fa-shield text-blue-500"></i> 전차 선택 (15종 + 특수)
+                </h2>
+                <div id="tank-list" class="flex-1 overflow-y-auto space-y-2 pr-1">
+                    <!-- Dynamic Tank Items Inserted Here -->
+                </div>
+            </div>
+
+            <!-- TANK DETAILS & MATCH CONFIGURATION -->
+            <div class="lg:w-2/3 glass-panel rounded-2xl p-6 flex flex-col justify-between border border-slate-800">
+                <div>
+                    <div class="flex justify-between items-start border-b border-slate-800 pb-4 mb-4">
+                        <div>
+                            <div id="tank-country" class="text-xs font-bold text-blue-400 tracking-widest uppercase mb-1">SOUTH KOREA</div>
+                            <h3 id="tank-title" class="text-3xl font-black text-white font-orbitron">K2 흑표</h3>
+                            <p id="tank-role" class="text-slate-400 text-xs italic mt-1">"자동장전과 언덕 장악의 끝판왕"</p>
+                        </div>
+                        <div id="tank-preview-box" class="w-24 h-24 bg-slate-900/90 rounded-xl border border-slate-700 flex items-center justify-center p-2 relative">
+                            <canvas id="tank-preview-canvas" width="80" height="80"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- TANK DETAILED SPECS -->
+                    <div class="grid grid-cols-3 gap-3 mb-4">
+                        <div class="bg-slate-900/70 p-3 rounded-lg border border-slate-800">
+                            <div class="text-[10px] text-slate-400 uppercase font-bold">화력 / 재장전</div>
+                            <div id="stat-firepower" class="text-sm font-bold text-amber-400 font-orbitron mt-1">120 Damage (5s)</div>
+                        </div>
+                        <div class="bg-slate-900/70 p-3 rounded-lg border border-slate-800">
+                            <div class="text-[10px] text-slate-400 uppercase font-bold">체력 / 장갑</div>
+                            <div id="stat-hp" class="text-sm font-bold text-emerald-400 font-orbitron mt-1">800 HP</div>
+                        </div>
+                        <div class="bg-slate-900/70 p-3 rounded-lg border border-slate-800">
+                            <div class="text-[10px] text-slate-400 uppercase font-bold">기동성</div>
+                            <div id="stat-speed" class="text-sm font-bold text-blue-400 font-orbitron mt-1">Fast</div>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-900/50 p-4 rounded-xl border border-slate-800 text-xs text-slate-300 leading-relaxed mb-6">
+                        <span class="text-blue-400 font-bold block mb-1">고유 능력:</span>
+                        <p id="tank-ability-desc">승무원 상태 상관없이 5초 자동장전 유지. 강력한 가속도와 후진 능력.</p>
+                    </div>
+
+                    <!-- MATCH MODE SETTINGS -->
+                    <div class="border-t border-slate-800 pt-4">
+                        <h4 class="text-sm font-bold text-slate-200 mb-3 flex items-center gap-2">
+                            <i class="fa-solid fa-gamepad text-amber-400"></i> 전투 모드 설정
+                        </h4>
+
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">팀 대전 방식</label>
+                                <select id="select-team-mode" class="w-full bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg p-2 focus:outline-none focus:border-blue-500">
+                                    <option value="1v1">1 vs 1 (단독)</option>
+                                    <option value="2v2">2 vs 2 (소대)</option>
+                                    <option value="3v3" selected>3 vs 3 (중대)</option>
+                                    <option value="4v4">4 vs 4 (대대)</option>
+                                    <option value="5v5">5 vs 5 (전면전)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">게임 목표</label>
+                                <select id="select-game-goal" class="w-full bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg p-2 focus:outline-none focus:border-blue-500">
+                                    <option value="kills" selected>최다 처치 (Kill Count)</option>
+                                    <option value="survival">최후의 생존자 (Last Standing)</option>
+                                    <option value="koth">점령지 사수 (5분 점령전)</option>
+                                    <option value="ctf">깃발 뺏기 (Capture Flag)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">제한 시간</label>
+                                <select id="select-time-limit" class="w-full bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg p-2 focus:outline-none focus:border-blue-500">
+                                    <option value="60" selected>1분 (60초)</option>
+                                    <option value="300">5분 (300초)</option>
+                                    <option value="0">제한 없음 (무제한)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">초기 레벨 분포</label>
+                                <select id="select-initial-level" class="w-full bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg p-2 focus:outline-none focus:border-blue-500">
+                                    <option value="normal">기본 (Level 1 ~ 100)</option>
+                                    <option value="rare">희귀 (400 ~ 900 레벨)</option>
+                                    <option value="legend">전설 (0.01% Lv.1000)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- START MATCH BUTTON -->
+                <div class="mt-4 flex items-center justify-between bg-slate-900/80 p-4 rounded-xl border border-slate-800">
+                    <div class="text-xs text-slate-400">
+                        <span class="text-emerald-400 font-bold"><i class="fa-solid fa-keyboard"></i> [ENTER]</span> 키를 누르면 바로 게임을 시작할 수 있습니다.
+                    </div>
+                    <button onclick="startGameMatch()" class="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-black px-8 py-3 rounded-xl text-base font-orbitron transition-all shadow-xl glow-blue flex items-center gap-2">
+                        <i class="fa-solid fa-play"></i> GAME START
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- 3. SHOP MODAL -->
+    <div id="modal-shop" class="hidden absolute inset-0 z-[70] flex items-center justify-center bg-slate-950/80 backdrop-blur-md">
+        <div class="w-full max-w-2xl glass-panel p-6 rounded-2xl border border-slate-800 shadow-2xl relative">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3 mb-4">
+                <h2 class="text-xl font-bold text-white font-orbitron flex items-center gap-2">
+                    <i class="fa-solid fa-cart-shopping text-amber-500"></i> 전술 장비 상점
+                </h2>
+                <button onclick="toggleShop(false)" class="text-slate-400 hover:text-white text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <!-- SHOP TABS -->
+            <div class="flex gap-2 mb-4 border-b border-slate-800 pb-2">
+                <button onclick="switchShopTab('upgrades')" id="tab-btn-upgrades" class="px-4 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white">성능 업그레이드</button>
+                <button onclick="switchShopTab('skins')" id="tab-btn-skins" class="px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-400">탱크 / 폭탄 스킨</button>
+                <button onclick="switchShopTab('decorations')" id="tab-btn-decorations" class="px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-400">장식품</button>
+            </div>
+
+            <!-- SHOP CONTENT ITEMS -->
+            <div id="shop-items-container" class="grid grid-cols-2 gap-4 max-h-[50vh] overflow-y-auto pr-1">
+                <!-- Dynamic shop items loaded here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. SETTINGS & REDEEM CODE MODAL -->
+    <div id="modal-settings" class="hidden absolute inset-0 z-[70] flex items-center justify-center bg-slate-950/80 backdrop-blur-md">
+        <div class="w-full max-w-md glass-panel p-6 rounded-2xl border border-slate-800 shadow-2xl relative">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3 mb-4">
+                <h2 class="text-xl font-bold text-white font-orbitron flex items-center gap-2">
+                    <i class="fa-solid fa-sliders text-blue-500"></i> 게임 설정 & 코드
+                </h2>
+                <button onclick="toggleSettings(false)" class="text-slate-400 hover:text-white text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <!-- CODE REDEEM BOX -->
+            <div class="bg-slate-900/90 p-4 rounded-xl border border-slate-800 mb-4">
+                <label class="block text-xs font-bold text-amber-400 mb-2 uppercase">시크릿 코드 입력</label>
+                <div class="flex gap-2">
+                    <input id="input-promo-code" type="text" placeholder="코드 입력 (예: ADMINISWW)" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500 uppercase">
+                    <button onclick="redeemCode()" class="bg-amber-600 hover:bg-amber-500 text-slate-950 font-black px-4 py-2 rounded-lg text-xs transition">
+                        적용
+                    </button>
+                </div>
+                <p id="code-result-msg" class="text-[11px] mt-2 min-h-[1rem]"></p>
+            </div>
+
+            <!-- CONTROLS GUIDE -->
+            <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-2 text-xs text-slate-300">
+                <h3 class="font-bold text-slate-100 border-b border-slate-800 pb-1">조작키 안내</h3>
+                <div class="flex justify-between"><span>이동:</span><span class="font-mono text-amber-400">W, A, S, D</span></div>
+                <div class="flex justify-between"><span>사격 방향:</span><span class="font-mono text-amber-400">I (위), J (좌), K (아래), L (우)</span></div>
+                <div class="flex justify-between"><span>마우스 조준:</span><span class="font-mono text-blue-400">화면조준 & 가이드선</span></div>
+                <div class="flex justify-between"><span>메뉴/로비:</span><span class="font-mono text-rose-400">[ENTER]</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. LEADERBOARD MODAL -->
+    <div id="modal-rank" class="hidden absolute inset-0 z-[70] flex items-center justify-center bg-slate-950/80 backdrop-blur-md">
+        <div class="w-full max-w-lg glass-panel p-6 rounded-2xl border border-slate-800 shadow-2xl relative">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3 mb-4">
+                <h2 class="text-xl font-bold text-white font-orbitron flex items-center gap-2">
+                    <i class="fa-solid fa-trophy text-amber-400"></i> 전술 지휘관 랭킹
+                </h2>
+                <button onclick="toggleLeaderboard(false)" class="text-slate-400 hover:text-white text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="bg-slate-900/80 rounded-xl overflow-hidden border border-slate-800">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-800 text-slate-400 font-orbitron uppercase text-[10px]">
+                        <tr>
+                            <th class="p-3">순위</th>
+                            <th class="p-3">지휘관</th>
+                            <th class="p-3">레벨</th>
+                            <th class="p-3">KILLS</th>
+                            <th class="p-3">COINS</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leaderboard-table-body" class="divide-y divide-slate-800 text-slate-200">
+                        <!-- Dynamic leaderboard rows -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. HUD OVERLAY DURING BATTLE -->
+    <div id="game-hud" class="hidden pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-4">
+        <!-- TOP MATCH HUD -->
+        <div class="flex justify-between items-start">
+            <!-- TEAMS SCORE / KILLS -->
+            <div class="glass-panel px-4 py-2 rounded-xl border border-slate-800 flex items-center gap-6 pointer-events-auto">
+                <div class="text-center">
+                    <div class="text-[10px] text-blue-400 font-bold uppercase">우리 팀</div>
+                    <div id="hud-blue-score" class="text-2xl font-black text-blue-500 font-orbitron">0</div>
+                </div>
+                <div class="text-slate-600 font-black text-xl">VS</div>
+                <div class="text-center">
+                    <div class="text-[10px] text-rose-400 font-bold uppercase">적 팀</div>
+                    <div id="hud-red-score" class="text-2xl font-black text-rose-500 font-orbitron">0</div>
+                </div>
+            </div>
+
+            <!-- TIME LIMIT / MODE DISPLAY -->
+            <div class="glass-panel px-5 py-2 rounded-xl border border-slate-800 text-center pointer-events-auto">
+                <div id="hud-mode-title" class="text-[10px] text-amber-400 font-bold uppercase tracking-wider">최다 처치 모드</div>
+                <div id="hud-timer" class="text-2xl font-black text-white font-orbitron">01:00</div>
+            </div>
+
+            <!-- RETURN TO LOBBY NOTICE -->
+            <div class="glass-panel px-3 py-1.5 rounded-lg border border-slate-800 text-xs text-slate-400 pointer-events-auto flex items-center gap-2">
+                <span class="bg-slate-800 px-2 py-0.5 rounded text-amber-400 font-bold font-mono">ENTER</span>
+                <span>로비 / 설정으로 복귀</span>
+            </div>
+        </div>
+
+        <!-- BOTTOM STATUS & MINIMAP -->
+        <div class="flex justify-between items-end">
+            <!-- PLAYER TANK HEALTH & EXP BAR -->
+            <div class="w-80 glass-panel p-4 rounded-xl border border-slate-800 pointer-events-auto space-y-2">
+                <div class="flex justify-between items-center text-xs">
+                    <span id="hud-player-tank-name" class="font-bold text-white">K2 흑표</span>
+                    <span id="hud-player-lvl" class="bg-blue-600 text-white font-bold px-2 py-0.5 rounded text-[10px] font-orbitron">Lv.1</span>
+                </div>
+
+                <!-- HEALTH BAR -->
+                <div>
+                    <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+                        <span>체력 (HP)</span>
+                        <span id="hud-hp-text">800 / 800</span>
+                    </div>
+                    <div class="w-full bg-slate-900 h-3 rounded-full overflow-hidden border border-slate-800">
+                        <div id="hud-hp-bar" class="bg-gradient-to-r from-emerald-500 to-green-400 h-full w-full transition-all duration-200"></div>
+                    </div>
+                </div>
+
+                <!-- EXP BAR -->
+                <div>
+                    <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+                        <span>경험치 (EXP)</span>
+                        <span id="hud-exp-text">0 / 100</span>
+                    </div>
+                    <div class="w-full bg-slate-900 h-2 rounded-full overflow-hidden border border-slate-800">
+                        <div id="hud-exp-bar" class="bg-gradient-to-r from-blue-500 to-indigo-400 h-full w-0 transition-all duration-200"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MINIMAP CONTAINER -->
+            <div class="w-44 h-44 glass-panel p-1 rounded-xl border border-slate-800 pointer-events-auto relative overflow-hidden shadow-2xl">
+                <canvas id="minimap-canvas" width="168" height="168" class="rounded-lg bg-slate-950"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- 7. MAIN GAME CANVAS -->
+    <canvas id="game-canvas" class="absolute inset-0 z-10 bg-slate-950"></canvas>
+
+    <script>
+
+        // GAME CONSTANTS & CONFIGURATIONS
+        const MAP_SIZE = 2500; // 2D Arena Canvas Size
+        const COIN_DROP_INTERVAL = 10000; // 10 seconds
+        const COIN_DROP_AMOUNT = 20;
+
+        // ALL 15 DETAILED REAL-WORLD TANKS + 2 SECRET ADMIN TANKS
+        const TANK_DEFINITIONS = [
+            {
+                id: 'k2',
+                name: 'K2 흑표',
+                country: '대한민국',
+                role: '자동장전 & 언덕 장악의 끝판왕',
+                desc: '승무원 부상 시에도 5초 자동장전 고정 유지. 빠른 기동력과 우수한 후진 가속.',
+                hp: 800,
+                speed: 4.8,
+                damage: 120,
+                reloadTime: 5.0, // seconds
+                color: '#2563eb',
+                bulletSpeed: 12,
+                mass: 1.2,
+                ability: 'autoloader'
+            },
+            {
+                id: 'abrams',
+                name: 'M1A2 SEPv3 에이브럼스',
+                country: '미국',
+                role: '정신 나간 가속력의 시가지 패왕',
+                desc: '가스터빈 엔진의 압도적 가속도와 최상위 포탑 선회 속도. 버슬 탄약고 방어막 보유.',
+                hp: 950,
+                speed: 5.2,
+                damage: 135,
+                reloadTime: 6.0,
+                color: '#d97706',
+                bulletSpeed: 13,
+                mass: 1.5,
+                ability: 'blowout'
+            },
+            {
+                id: 'leopard',
+                name: '레오파르트 2A7V',
+                country: '독일',
+                role: '단단한 쐐기 장갑 무결점 저격수',
+                desc: '전면 쐐기 장갑으로 정면 철갑탄 도탄률 최고. 극상의 탄속과 초정밀 저격.',
+                hp: 900,
+                speed: 4.5,
+                damage: 150,
+                reloadTime: 6.2,
+                color: '#059669',
+                bulletSpeed: 16,
+                mass: 1.4,
+                ability: 'wedgeArmor'
+            },
+            {
+                id: 't80bvm',
+                name: 'T-80BVM',
+                country: '러시아',
+                role: '탄을 씹어버리는 돌격 대장',
+                desc: '렐릭트 반응장갑으로 초탄 대미지 무력화. 낮고 작은 차체로 높은 회피율.',
+                hp: 850,
+                speed: 5.0,
+                damage: 140,
+                reloadTime: 5.8,
+                color: '#dc2626',
+                bulletSpeed: 12.5,
+                mass: 1.3,
+                ability: 'reliktArmor'
+            },
+            {
+                id: 'merkava',
+                name: '메르카바 Mk.4M',
+                country: '이스라엘',
+                role: '엔진 방패와 APS 생존왕',
+                desc: '전면 엔진 배치로 피격 시 충격 흡수. 트로피 능동방어 시스템(APS)으로 미사일 격추.',
+                hp: 1000,
+                speed: 4.2,
+                damage: 130,
+                reloadTime: 6.5,
+                color: '#7c3aed',
+                bulletSpeed: 12,
+                mass: 1.6,
+                ability: 'trophyAPS'
+            },
+            {
+                id: 'strv103',
+                name: 'Strv 103 (S-Tank)',
+                country: '스웨덴',
+                role: '목 디스크 통곡의 벽',
+                desc: '무포탑 고정포. 3.9초의 미친 자동장전 연사력과 정면 극한 경사 도탄.',
+                hp: 750,
+                speed: 4.6,
+                damage: 110,
+                reloadTime: 3.9,
+                color: '#0284c7',
+                bulletSpeed: 14,
+                mass: 1.1,
+                ability: 'rapidS'
+            },
+            {
+                id: 'fv4005',
+                name: 'FV4005',
+                country: '영국',
+                role: '스치면 즉사 둠스데이 함포',
+                desc: '183mm 대구경 HESH 점착유탄. 단발 대미지 최강, 그러나 방어력 희생.',
+                hp: 650,
+                speed: 3.8,
+                damage: 380,
+                reloadTime: 12.0,
+                color: '#b45309',
+                bulletSpeed: 9,
+                mass: 1.8,
+                ability: 'heshBlast'
+            },
+            {
+                id: 'ontos',
+                name: 'M50 온토스',
+                country: '미국',
+                role: '1초 만에 6발 쏟아붓는 악마',
+                desc: '6연장 무반동포 6발 기습 순간 연사 발사 후 장시간 재장전.',
+                hp: 550,
+                speed: 5.5,
+                damage: 70,
+                reloadTime: 9.0,
+                color: '#16a34a',
+                bulletSpeed: 11,
+                mass: 0.8,
+                ability: 'sixBurst'
+            },
+            {
+                id: 'wiesel',
+                name: '비젤 1A4',
+                country: '독일',
+                role: '모닝 경차 크기의 소형 모기',
+                desc: '초소형 크기로 엄폐 용이, 시속 80km급 초고속 기관포 교전.',
+                hp: 450,
+                speed: 6.8,
+                damage: 25,
+                reloadTime: 0.3,
+                color: '#65a30d',
+                bulletSpeed: 15,
+                mass: 0.5,
+                ability: 'autoCannon'
+            },
+            {
+                id: 'maus',
+                name: '마우스 (Maus)',
+                country: '독일',
+                role: '188톤 움직이는 요새',
+                desc: '초중전차의 대명사. 압도적 HP와 주포(128mm)+부포(75mm) 동시 사격.',
+                hp: 1600,
+                speed: 2.8,
+                damage: 180,
+                reloadTime: 8.0,
+                color: '#475569',
+                bulletSpeed: 10,
+                mass: 2.5,
+                ability: 'twinGun'
+            },
+            {
+                id: 'challenger2',
+                name: '챌린저 2 블랙 나이트',
+                country: '영국',
+                role: '아이언 피스트 우주방어 MBT',
+                desc: '아이언 피스트 APS 요격 장치 및 5초대 숙련 장전. 언덕 헐다운 방어에 최적.',
+                hp: 920,
+                speed: 4.4,
+                damage: 135,
+                reloadTime: 5.2,
+                color: '#334155',
+                bulletSpeed: 13.5,
+                mass: 1.5,
+                ability: 'ironFist'
+            },
+            {
+                id: 'obj279',
+                name: 'Object 279',
+                country: '소련',
+                role: '핵폭풍도 견디는 UFO 전차',
+                desc: '4중 궤도로 험지 돌파력 최고, 곡면 곡선 장갑으로 도탄 유도.',
+                hp: 1050,
+                speed: 4.9,
+                damage: 160,
+                reloadTime: 7.0,
+                color: '#991b1b',
+                bulletSpeed: 12,
+                mass: 1.7,
+                ability: 'ufoArmor'
+            },
+            {
+                id: 'amx50',
+                name: 'AMX-50 수르베스',
+                country: '프랑스',
+                role: '6초 만에 3발 박는 클립 딜러',
+                desc: '3연장 대구경 클립식 자동장전 시스템. 1.5초 간격 연속 3발 사격.',
+                hp: 820,
+                speed: 4.7,
+                damage: 130,
+                reloadTime: 8.5,
+                color: '#2563eb',
+                bulletSpeed: 13,
+                mass: 1.3,
+                ability: 'clipLoader'
+            },
+            {
+                id: 'bmp2m',
+                name: 'BMP-2M',
+                country: '러시아',
+                role: '코르넷 미사일 사기 장갑차',
+                desc: '기동 중 관통력 1200mm 대전차 미사일 연속 발사 + 30mm 연사 기관포.',
+                hp: 600,
+                speed: 6.0,
+                damage: 80,
+                reloadTime: 2.0,
+                color: '#15803d',
+                bulletSpeed: 14,
+                mass: 0.9,
+                ability: 'missileSalvo'
+            },
+            {
+                id: 'hstvl',
+                name: 'HSTV-L',
+                country: '미국',
+                role: '1.5초 장전 고속 게릴라',
+                desc: '초슬림 차체, -17도 극강 부각과 1.5초 속사 고관통 날탄 송곳 사격.',
+                hp: 620,
+                speed: 6.5,
+                damage: 65,
+                reloadTime: 1.5,
+                color: '#d97706',
+                bulletSpeed: 16,
+                mass: 0.8,
+                ability: 'needleRapid'
+            },
+            // SECRET ADMIN TANKS (Unlocked via code ADMINISWW)
+            {
+                id: 'admin1',
+                name: 'ADMIN TANK I (Omni-Triangle)',
+                country: 'ADMIN',
+                role: '360도 전방위 삼각 탄막 방어',
+                desc: '360도 전 방향으로 삼각 단단 탄환을 동시 방출. 탄환은 3회 피격되어야 소멸됨.',
+                hp: 3000,
+                speed: 5.5,
+                damage: 90,
+                reloadTime: 1.2,
+                color: '#f59e0b',
+                bulletSpeed: 6.0, // 느리고 묵직한 속도
+                mass: 3.0,
+                isAdmin: true,
+                ability: 'adminOmniTriangle'
+            },
+            {
+                id: 'admin2',
+                name: 'ADMIN TANK II (Continuous Drone Swarm)',
+                country: 'ADMIN',
+                role: '360도 연속 삼각 탄막 폭풍',
+                desc: '멈추지 않고 360도 방향으로 세모난 유도 탄환 방출.',
+                hp: 3500,
+                speed: 6.0,
+                damage: 100,
+                reloadTime: 0.5,
+                color: '#ec4899',
+                bulletSpeed: 7.0,
+                mass: 3.5,
+                isAdmin: true,
+                ability: 'adminSwarm'
+            }
+        ];
+
+
+        // APP STATE & PERSISTENT USER DATA
+        let currentUser = null;
+        let accountsDB = JSON.parse(localStorage.getItem('tank_arena_accounts') || '{}');
+        let selectedTankId = 'k2';
+        let isGameRunning = false;
+        let lastTime = 0;
+        let coinDropTimer = 0;
+
+        // MATCH CONFIGURATION STATE
+        let matchConfig = {
+            teamMode: '3v3',
+            gameGoal: 'kills', // 'kills', 'survival', 'koth', 'ctf'
+            timeLimit: 60, // seconds
+            initialLevelMode: 'normal'
+        };
+
+        // INPUT STATE
+        const keys = {};
+        const mouse = { x: 0, y: 0, worldX: 0, worldY: 0, isDown: false };
+
+        // GAME OBJECT ARRAYS
+        let playerTank = null;
+        let tanks = [];
+        let bullets = [];
+        let buildings = []; // 5 Enterable, 15 Solid Obstacle
+        let coinHexes = [];
+        let particles = [];
+        let kothZone = null;
+        let flags = [];
+        let teamScores = { blue: 0, red: 0 };
+        let matchTimer = 60;
+
+        // CANVAS ELEMENTS
+        const gameCanvas = document.getElementById('game-canvas');
+        const ctx = gameCanvas.getContext('2d');
+        const minimapCanvas = document.getElementById('minimap-canvas');
+        const minimapCtx = minimapCanvas.getContext('2d');
+        const previewCanvas = document.getElementById('tank-preview-canvas');
+        const previewCtx = previewCanvas.getContext('2d');
+
+
+        window.onload = function() {
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            setupInputListeners();
+            renderTankList();
+            updateSelectedTankPreview();
+
+            // Auto Check Saved Session
+            const lastSessionUser = localStorage.getItem('tank_arena_last_session');
+            if (lastSessionUser && accountsDB[lastSessionUser]) {
+                loginUser(lastSessionUser);
+            }
+        };
+
+        function resizeCanvas() {
+            gameCanvas.width = window.innerWidth;
+            gameCanvas.height = window.innerHeight;
+        }
+
+
+        function handleAuth(e) {
+            e.preventDefault();
+            const action = e.submitter ? e.submitter.value : 'login';
+            const uInput = document.getElementById('auth-username').value.trim();
+            const pInput = document.getElementById('auth-password').value.trim();
+            const msgEl = document.getElementById('auth-msg');
+
+            if (!uInput || !pInput) {
+                msgEl.innerText = "닉네임과 비밀번호를 입력해주세요.";
+                return;
+            }
+
+            if (action === 'register') {
+                if (accountsDB[uInput]) {
+                    msgEl.innerText = "이미 존재하는 닉네임입니다.";
+                    return;
+                }
+                accountsDB[uInput] = {
+                    password: pInput,
+                    coins: 100,
+                    level: 1,
+                    exp: 0,
+                    kills: 0,
+                    unlockedAdmin: false,
+                    upgrades: { hp: 0, damage: 0, mass: 0 },
+                    skins: ['default'],
+                    activeSkin: 'default'
+                };
+                saveAccounts();
+                loginUser(uInput);
+            } else {
+                if (!accountsDB[uInput] || accountsDB[uInput].password !== pInput) {
+                    msgEl.innerText = "닉네임 또는 비밀번호가 일치하지 않습니다.";
+                    return;
+                }
+                loginUser(uInput);
+            }
+        }
+
+        function loginUser(username) {
+            currentUser = accountsDB[username];
+            currentUser.username = username;
+            localStorage.setItem('tank_arena_last_session', username);
+
+            document.getElementById('screen-auth').classList.add('hidden');
+            document.getElementById('screen-lobby').classList.remove('hidden');
+            document.getElementById('screen-lobby').classList.add('flex');
+            document.getElementById('user-badge').classList.remove('hidden');
+            document.getElementById('user-badge').classList.add('flex');
+            document.getElementById('btn-open-shop').classList.remove('hidden');
+            document.getElementById('btn-open-shop').classList.add('flex');
+            document.getElementById('btn-open-rank').classList.remove('hidden');
+            document.getElementById('btn-open-rank').classList.add('flex');
+            document.getElementById('btn-open-settings').classList.remove('hidden');
+            document.getElementById('btn-open-settings').classList.add('flex');
+            document.getElementById('btn-logout').classList.remove('hidden');
+
+            updateUserHUD();
+            renderTankList();
+        }
+
+        function logout() {
+            currentUser = null;
+            localStorage.removeItem('tank_arena_last_session');
+            location.reload();
+        }
+
+        function saveAccounts() {
+            localStorage.setItem('tank_arena_accounts', JSON.stringify(accountsDB));
+        }
+
+        function updateUserHUD() {
+            if (!currentUser) return;
+            document.getElementById('user-display-name').innerText = currentUser.username;
+            document.getElementById('user-level-badge').innerText = `Lv.${currentUser.level}`;
+            document.getElementById('player-coins').innerText = currentUser.coins;
+        }
+
+        function redeemCode() {
+            const input = document.getElementById('input-promo-code').value.trim().toUpperCase();
+            const msgEl = document.getElementById('code-result-msg');
+
+            if (input === 'ADMINISWW') {
+                if (!currentUser) return;
+                currentUser.unlockedAdmin = true;
+                currentUser.coins += 5000;
+                saveAccounts();
+                updateUserHUD();
+                renderTankList();
+                msgEl.className = "text-[11px] mt-2 text-emerald-400 font-bold";
+                msgEl.innerText = "성공! 어드민 탱크 2종 및 5,000 코인이 해금되었습니다!";
+            } else {
+                msgEl.className = "text-[11px] mt-2 text-rose-400";
+                msgEl.innerText = "유효하지 않은 코드입니다.";
+            }
+        }
+
+        function toggleShop(open) {
+            const modal = document.getElementById('modal-shop');
+            modal.classList.toggle('hidden', !open);
+            if (open) renderShopItems('upgrades');
+        }
+
+        function toggleSettings(open) {
+            document.getElementById('modal-settings').classList.toggle('hidden', !open);
+        }
+
+        function toggleLeaderboard(open) {
+            const modal = document.getElementById('modal-rank');
+            modal.classList.toggle('hidden', !open);
+            if (open) renderLeaderboard();
+        }
+
+        function renderLeaderboard() {
+            const tbody = document.getElementById('leaderboard-table-body');
+            tbody.innerHTML = '';
+
+            // Aggregate local account + mock bot accounts
+            let list = Object.keys(accountsDB).map(uname => ({
+                name: uname,
+                level: accountsDB[uname].level || 1,
+                kills: accountsDB[uname].kills || 0,
+                coins: accountsDB[uname].coins || 0
+            }));
+
+            list.sort((a, b) => b.kills - a.kills || b.level - a.level);
+
+            list.forEach((item, idx) => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-800/50";
+                tr.innerHTML = `
+                    <td class="p-3 font-bold font-orbitron text-amber-400">#${idx + 1}</td>
+                    <td class="p-3 font-bold">${item.name}</td>
+                    <td class="p-3 text-blue-400 font-orbitron">Lv.${item.level}</td>
+                    <td class="p-3 text-emerald-400 font-orbitron">${item.kills}</td>
+                    <td class="p-3 text-amber-400 font-orbitron">${item.coins}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function switchShopTab(tab) {
+            ['upgrades', 'skins', 'decorations'].forEach(t => {
+                const btn = document.getElementById(`tab-btn-${t}`);
+                if (t === tab) {
+                    btn.className = "px-4 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white";
+                } else {
+                    btn.className = "px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-400";
+                }
+            });
+            renderShopItems(tab);
+        }
+
+        function renderShopItems(tab) {
+            const container = document.getElementById('shop-items-container');
+            container.innerHTML = '';
+
+            if (tab === 'upgrades') {
+                const upgrades = [
+                    { key: 'hp', name: '체력 증강', desc: '최대 체력 +15% 증가', cost: 200, icon: 'fa-heart text-rose-500' },
+                    { key: 'damage', name: '주포 강화', desc: '모든 공격력 +10% 증가', cost: 250, icon: 'fa-burst text-amber-500' },
+                    { key: 'mass', name: '장갑 중량', desc: '충돌질량 및 도탄력 증가', cost: 180, icon: 'fa-shield text-blue-500' }
+                ];
+
+                upgrades.forEach(u => {
+                    const lvl = currentUser.upgrades[u.key] || 0;
+                    const curCost = u.cost * (lvl + 1);
+                    const card = document.createElement('div');
+                    card.className = "bg-slate-900/90 border border-slate-800 p-4 rounded-xl flex justify-between items-center";
+                    card.innerHTML = `
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid ${u.icon} text-2xl"></i>
+                            <div>
+                                <h4 class="font-bold text-white text-sm">${u.name} <span class="text-xs text-blue-400 font-orbitron">Lv.${lvl}</span></h4>
+                                <p class="text-[11px] text-slate-400">${u.desc}</p>
+                            </div>
+                        </div>
+                        <button onclick="buyUpgrade('${u.key}', ${curCost})" class="bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold px-3 py-1.5 rounded-lg text-xs font-orbitron">
+                            ${curCost} COINS
+                        </button>
+                    `;
+                    container.appendChild(card);
+                });
+            } else if (tab === 'skins') {
+                const skins = [
+                    { id: 'gold', name: '골드 카모', desc: '황금빛 럭셔리 커스텀 도장', cost: 1000 },
+                    { id: 'crimson', name: '크림슨 핏빛', desc: '강렬한 붉은 레이스 패턴', cost: 800 },
+                    { id: 'cyber', name: '네온 사이버', desc: '미래형 발광 사이버 패턴', cost: 1200 }
+                ];
+
+                skins.forEach(s => {
+                    const owned = currentUser.skins.includes(s.id);
+                    const card = document.createElement('div');
+                    card.className = "bg-slate-900/90 border border-slate-800 p-4 rounded-xl flex justify-between items-center";
+                    card.innerHTML = `
+                        <div>
+                            <h4 class="font-bold text-white text-sm">${s.name}</h4>
+                            <p class="text-[11px] text-slate-400">${s.desc}</p>
+                        </div>
+                        <button onclick="buySkin('${s.id}', ${s.cost})" class="${owned ? 'bg-slate-800 text-slate-500 cursor-default' : 'bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold'} px-3 py-1.5 rounded-lg text-xs font-orbitron">
+                            ${owned ? '소유함' : `${s.cost} COINS`}
+                        </button>
+                    `;
+                    container.appendChild(card);
+                });
+            } else {
+                container.innerHTML = `<div class="col-span-2 text-center text-xs text-slate-500 py-8">준비 중인 장식품 항목입니다.</div>`;
+            }
+        }
+
+        function buyUpgrade(key, cost) {
+            if (currentUser.coins < cost) return;
+            currentUser.coins -= cost;
+            currentUser.upgrades[key] = (currentUser.upgrades[key] || 0) + 1;
+            saveAccounts();
+            updateUserHUD();
+            renderShopItems('upgrades');
+        }
+
+        function buySkin(id, cost) {
+            if (currentUser.skins.includes(id)) return;
+            if (currentUser.coins < cost) return;
+            currentUser.coins -= cost;
+            currentUser.skins.push(id);
+            currentUser.activeSkin = id;
+            saveAccounts();
+            updateUserHUD();
+            renderShopItems('skins');
+        }
+
+
+        function renderTankList() {
+            const container = document.getElementById('tank-list');
+            container.innerHTML = '';
+
+            TANK_DEFINITIONS.forEach(tank => {
+                if (tank.isAdmin && (!currentUser || !currentUser.unlockedAdmin)) return;
+
+                const item = document.createElement('div');
+                const isSelected = tank.id === selectedTankId;
+                item.className = `p-3 rounded-xl cursor-pointer border transition-all flex justify-between items-center ${isSelected ? 'bg-blue-900/40 border-blue-500 glow-blue' : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'}`;
+                item.onclick = () => {
+                    selectedTankId = tank.id;
+                    renderTankList();
+                    updateSelectedTankPreview();
+                };
+
+                item.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="w-3 h-3 rounded-full" style="background-color: ${tank.color}"></div>
+                        <div>
+                            <div class="font-bold text-slate-100 text-xs">${tank.name}</div>
+                            <div class="text-[10px] text-slate-400">${tank.country}</div>
+                        </div>
+                    </div>
+                    ${tank.isAdmin ? '<span class="bg-amber-500 text-slate-950 font-black text-[9px] px-1.5 py-0.5 rounded font-orbitron">ADMIN</span>' : ''}
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        function updateSelectedTankPreview() {
+            const tank = TANK_DEFINITIONS.find(t => t.id === selectedTankId) || TANK_DEFINITIONS[0];
+
+            document.getElementById('tank-country').innerText = tank.country;
+            document.getElementById('tank-title').innerText = tank.name;
+            document.getElementById('tank-role').innerText = `"${tank.role}"`;
+            document.getElementById('stat-firepower').innerText = `${tank.damage} Dmg (${tank.reloadTime}s)`;
+            document.getElementById('stat-hp').innerText = `${tank.hp} HP`;
+            document.getElementById('stat-speed').innerText = `${tank.speed} Speed`;
+            document.getElementById('tank-ability-desc').innerText = tank.desc;
+
+            // Draw Tank Preview
+            previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+            drawTankGraphics(previewCtx, previewCanvas.width / 2, previewCanvas.height / 2, 0, tank, 1.0, true);
+        }
+
+
+        class Tank {
+            constructor(x, y, def, team, isPlayer = false, level = 1) {
+                this.x = x;
+                this.y = y;
+                this.def = def;
+                this.team = team; // 'blue' or 'red'
+                this.isPlayer = isPlayer;
+
+                this.level = level;
+                this.exp = 0;
+                this.maxExp = this.level * 100;
+
+                // Stats calculation based on level & upgrades
+                const hpBonus = (isPlayer && currentUser) ? (currentUser.upgrades.hp || 0) * 0.15 : 0;
+                const dmgBonus = (isPlayer && currentUser) ? (currentUser.upgrades.damage || 0) * 0.10 : 0;
+
+                this.maxHp = Math.round((def.hp + (this.level - 1) * 15) * (1 + hpBonus));
+                this.hp = this.maxHp;
+                this.speed = def.speed;
+                this.damage = Math.round((def.damage + (this.level - 1) * 3) * (1 + dmgBonus));
+                this.reloadTime = def.reloadTime;
+                this.reloadTimer = 0;
+
+                this.angle = 0;
+                this.turretAngle = 0;
+                this.radius = 24 + Math.min(20, Math.floor(this.level / 5)); // Scale up size up to level 60
+                this.mass = def.mass * (1 + this.level * 0.01);
+
+                this.shield = def.ability === 'reliktArmor' || def.ability === 'blowout' ? 1 : 0;
+                this.isInBuilding = false;
+                this.kills = 0;
+            }
+
+            update(dt) {
+                if (this.reloadTimer > 0) {
+                    this.reloadTimer -= dt;
+                }
+
+                // AI Logic for bots
+                if (!this.isPlayer) {
+                    this.updateAI(dt);
+                }
+
+                // World Boundary Constrains
+                this.x = Math.max(this.radius, Math.min(MAP_SIZE - this.radius, this.x));
+                this.y = Math.max(this.radius, Math.min(MAP_SIZE - this.radius, this.y));
+
+                // Stealth check inside buildings
+                this.isInBuilding = false;
+                buildings.forEach(b => {
+                    if (b.isEnterable) {
+                        if (this.x >= b.x && this.x <= b.x + b.w && this.y >= b.y && this.y <= b.y + b.h) {
+                            this.isInBuilding = true;
+                        }
+                    }
+                });
+            }
+
+            updateAI(dt) {
+                // Find nearest enemy target
+                let closestEnemy = null;
+                let minDist = 999999;
+
+                tanks.forEach(t => {
+                    if (t !== this && t.team !== this.team && t.hp > 0 && !t.isInBuilding) {
+                        const dist = Math.hypot(t.x - this.x, t.y - this.y);
+                        if (dist < minDist) {
+                            minDist = dist;
+                            closestEnemy = t;
+                        }
+                    }
+                });
+
+                if (closestEnemy && minDist < 800) {
+                    // Turn towards enemy
+                    const targetAngle = Math.atan2(closestEnemy.y - this.y, closestEnemy.x - this.x);
+                    this.turretAngle = targetAngle;
+                    this.angle = targetAngle;
+
+                    // Move towards or maintain distance
+                    if (minDist > 200) {
+                        this.x += Math.cos(this.angle) * this.speed * 0.7;
+                        this.y += Math.sin(this.angle) * this.speed * 0.7;
+                    }
+
+                    // Shoot
+                    if (this.reloadTimer <= 0) {
+                        this.shoot(this.turretAngle);
+                    }
+                } else {
+                    // Random wander
+                    this.angle += (Math.random() - 0.5) * 0.05;
+                    this.turretAngle = this.angle;
+                    this.x += Math.cos(this.angle) * this.speed * 0.4;
+                    this.y += Math.sin(this.angle) * this.speed * 0.4;
+                }
+            }
+
+            shoot(shootAngle) {
+                if (this.reloadTimer > 0) return;
+
+                this.reloadTimer = this.reloadTime;
+
+                // SPECIAL ADMIN TANK 1 (360-degree Triangle Bullets)
+                if (this.def.ability === 'adminOmniTriangle') {
+                    for (let a = 0; a < 360; a += 30) {
+                        const rad = (a * Math.PI) / 180;
+                        bullets.push(new Bullet(
+                            this.x + Math.cos(rad) * (this.radius + 10),
+                            this.y + Math.sin(rad) * (this.radius + 10),
+                            rad,
+                            this.def.bulletSpeed,
+                            this.damage,
+                            this,
+                            'triangle',
+                            3 // Requires 3 hits to destroy
+                        ));
+                    }
+                    return;
+                }
+
+                // SPECIAL ADMIN TANK 2 (Non-stop Drone Triangle Swarm)
+                if (this.def.ability === 'adminSwarm') {
+                    for (let a = 0; a < 360; a += 20) {
+                        const rad = (a * Math.PI) / 180 + Math.random() * 0.2;
+                        bullets.push(new Bullet(
+                            this.x + Math.cos(rad) * (this.radius + 10),
+                            this.y + Math.sin(rad) * (this.radius + 10),
+                            rad,
+                            this.def.bulletSpeed * 1.2,
+                            this.damage,
+                            this,
+                            'triangle',
+                            3
+                        ));
+                    }
+                    return;
+                }
+
+                // SPECIAL BURST TANKS
+                if (this.def.ability === 'sixBurst') {
+                    for (let i = -2; i <= 3; i++) {
+                        const spread = shootAngle + (i * 0.08);
+                        bullets.push(new Bullet(
+                            this.x + Math.cos(spread) * (this.radius + 10),
+                            this.y + Math.sin(spread) * (this.radius + 10),
+                            spread,
+                            this.def.bulletSpeed,
+                            this.damage,
+                            this
+                        ));
+                    }
+                    return;
+                }
+
+                // TWIN GUN (MAUS)
+                if (this.def.ability === 'twinGun') {
+                    bullets.push(new Bullet(
+                        this.x + Math.cos(shootAngle) * (this.radius + 15),
+                        this.y + Math.sin(shootAngle) * (this.radius + 15),
+                        shootAngle,
+                        this.def.bulletSpeed,
+                        this.damage,
+                        this
+                    ));
+                    // Secondary smaller shot
+                    bullets.push(new Bullet(
+                        this.x + Math.cos(shootAngle + 0.2) * (this.radius + 10),
+                        this.y + Math.sin(shootAngle + 0.2) * (this.radius + 10),
+                        shootAngle + 0.2,
+                        this.def.bulletSpeed * 0.9,
+                        this.damage * 0.4,
+                        this
+                    ));
+                    return;
+                }
+
+                // STANDARD BULLET
+                bullets.push(new Bullet(
+                    this.x + Math.cos(shootAngle) * (this.radius + 15),
+                    this.y + Math.sin(shootAngle) * (this.radius + 15),
+                    shootAngle,
+                    this.def.bulletSpeed,
+                    this.damage,
+                    this
+                ));
+            }
+
+            addExp(amount) {
+                this.exp += amount;
+                while (this.exp >= this.maxExp && this.level < 1000) {
+                    this.exp -= this.maxExp;
+                    this.level++;
+                    this.maxExp = this.level * 100;
+                    this.maxHp += 20;
+                    this.hp = Math.min(this.maxHp, this.hp + 50);
+                    this.damage += 4;
+                    this.radius = 24 + Math.min(20, Math.floor(this.level / 5));
+
+                    createParticles(this.x, this.y, '#3b82f6', 15);
+                }
+
+                if (this.isPlayer && currentUser) {
+                    currentUser.level = this.level;
+                    saveAccounts();
+                    updateUserHUD();
+                }
+            }
+        }
+
+        class Bullet {
+            constructor(x, y, angle, speed, damage, owner, shape = 'circle', hp = 1) {
+                this.x = x;
+                this.y = y;
+                this.angle = angle;
+                this.speed = speed;
+                this.damage = damage;
+                this.owner = owner;
+                this.shape = shape; // 'circle' or 'triangle'
+                this.hp = hp; // Triangle bullets need 3 hits to destroy
+                this.maxDist = shape === 'triangle' ? 300 : 1500; // Triangle bullets fly ~1M then pause
+                this.travelled = 0;
+                this.radius = shape === 'triangle' ? 10 : 5;
+            }
+
+            update() {
+                if (this.travelled < this.maxDist) {
+                    this.x += Math.cos(this.angle) * this.speed;
+                    this.y += Math.sin(this.angle) * this.speed;
+                    this.travelled += this.speed;
+                }
+            }
+        }
+
+        class Building {
+            constructor(x, y, w, h, isEnterable) {
+                this.x = x;
+                this.y = y;
+                this.w = w;
+                this.h = h;
+                this.isEnterable = isEnterable; // 5 enterable, 15 solid
+            }
+        }
+
+        class CoinHexagon {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.radius = 16;
+                this.hp = 30;
+                this.maxHp = 30;
+                this.expValue = 40;
+                this.coinValue = 5;
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.vx = (Math.random() - 0.5) * 6;
+                this.vy = (Math.random() - 0.5) * 6;
+                this.life = 1.0;
+                this.decay = Math.random() * 0.05 + 0.02;
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life -= this.decay;
+            }
+        }
+
+        function createParticles(x, y, color, count = 8) {
+            for (let i = 0; i < count; i++) {
+                particles.push(new Particle(x, y, color));
+            }
+        }
+
+
+        function setupInputListeners() {
+            window.addEventListener('keydown', e => {
+                keys[e.key.toLowerCase()] = true;
+
+                // Press ENTER to Start Match or Return
+                if (e.key === 'Enter') {
+                    if (!isGameRunning) {
+                        startGameMatch();
+                    } else {
+                        returnToLobby();
+                    }
+                }
+            });
+
+            window.addEventListener('keyup', e => {
+                keys[e.key.toLowerCase()] = false;
+            });
+
+            gameCanvas.addEventListener('mousemove', e => {
+                mouse.x = e.clientX;
+                mouse.y = e.clientY;
+            });
+
+            gameCanvas.addEventListener('mousedown', () => {
+                mouse.isDown = true;
+            });
+
+            gameCanvas.addEventListener('mouseup', () => {
+                mouse.isDown = false;
+            });
+        }
+
+
+        function startGameMatch() {
+            // Read UI Match configs
+            matchConfig.teamMode = document.getElementById('select-team-mode').value;
+            matchConfig.gameGoal = document.getElementById('select-game-goal').value;
+            matchConfig.timeLimit = parseInt(document.getElementById('select-time-limit').value);
+            matchConfig.initialLevelMode = document.getElementById('select-initial-level').value;
+
+            matchTimer = matchConfig.timeLimit;
+            teamScores = { blue: 0, red: 0 };
+
+            document.getElementById('screen-lobby').classList.add('hidden');
+            document.getElementById('game-hud').classList.remove('hidden');
+
+            // Hide open modals
+            toggleShop(false);
+            toggleSettings(false);
+            toggleLeaderboard(false);
+
+            // Generate Map Buildings (5 Enterable, 15 Solid)
+            buildings = [];
+
+            // 5 Enterable
+            for (let i = 0; i < 5; i++) {
+                buildings.push(new Building(
+                    200 + Math.random() * (MAP_SIZE - 600),
+                    200 + Math.random() * (MAP_SIZE - 600),
+                    180 + Math.random() * 100,
+                    180 + Math.random() * 100,
+                    true
+                ));
+            }
+
+            // 15 Solid Non-enterable Buildings
+            for (let i = 0; i < 15; i++) {
+                buildings.push(new Building(
+                    200 + Math.random() * (MAP_SIZE - 500),
+                    200 + Math.random() * (MAP_SIZE - 500),
+                    120 + Math.random() * 120,
+                    120 + Math.random() * 120,
+                    false
+                ));
+            }
+
+            // Spawn Initial Coin Hexagons
+            coinHexes = [];
+            spawnHexagons(30);
+
+            // Spawn Teams
+            tanks = [];
+            let teamCount = parseInt(matchConfig.teamMode[0]); // 1 to 5
+
+            // Player Level Determination
+            let pLvl = currentUser ? currentUser.level : 1;
+            if (matchConfig.initialLevelMode === 'rare') pLvl = 400 + Math.floor(Math.random() * 500);
+            if (matchConfig.initialLevelMode === 'legend' || Math.random() < 0.0001) pLvl = 1000; // 0.01% chance
+
+            const pDef = TANK_DEFINITIONS.find(t => t.id === selectedTankId) || TANK_DEFINITIONS[0];
+            playerTank = new Tank(300, MAP_SIZE / 2, pDef, 'blue', true, pLvl);
+            tanks.push(playerTank);
+
+            // Teammates (Blue)
+            for (let i = 1; i < teamCount; i++) {
+                const randDef = TANK_DEFINITIONS[Math.floor(Math.random() * 15)];
+                tanks.push(new Tank(300 + Math.random() * 100, MAP_SIZE / 2 + (i * 60 - 100), randDef, 'blue', false, getInitialBotLevel()));
+            }
+
+            // Enemies (Red)
+            for (let i = 0; i < teamCount; i++) {
+                const randDef = TANK_DEFINITIONS[Math.floor(Math.random() * 15)];
+                tanks.push(new Tank(MAP_SIZE - 300 - Math.random() * 100, MAP_SIZE / 2 + (i * 60 - 100), randDef, 'red', false, getInitialBotLevel()));
+            }
+
+            bullets = [];
+            particles = [];
+            coinDropTimer = 0;
+
+            isGameRunning = true;
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function getInitialBotLevel() {
+            if (matchConfig.initialLevelMode === 'rare') return 400 + Math.floor(Math.random() * 500);
+            if (Math.random() < 0.0001) return 1000; // 0.01%
+            return 1 + Math.floor(Math.random() * 100); // 100 level common
+        }
+
+        function spawnHexagons(count) {
+            for (let i = 0; i < count; i++) {
+                coinHexes.push(new CoinHexagon(
+                    100 + Math.random() * (MAP_SIZE - 200),
+                    100 + Math.random() * (MAP_SIZE - 200)
+                ));
+            }
+        }
+
+        function returnToLobby() {
+            isGameRunning = false;
+            document.getElementById('screen-lobby').classList.remove('hidden');
+            document.getElementById('game-hud').classList.add('hidden');
+        }
+
+
+        function gameLoop(now) {
+            if (!isGameRunning) return;
+
+            const dt = Math.min((now - lastTime) / 1000, 0.1); // seconds
+            lastTime = now;
+
+            updateGame(dt);
+            renderGame();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function updateGame(dt) {
+            // Match Timer Update
+            if (matchConfig.timeLimit > 0) {
+                matchTimer -= dt;
+                if (matchTimer <= 0) {
+                    endMatch();
+                    return;
+                }
+            }
+
+            // Coin Drops Every 10 Seconds (20 coins/hexagons)
+            coinDropTimer += dt * 1000;
+            if (coinDropTimer >= COIN_DROP_INTERVAL) {
+                coinDropTimer = 0;
+                spawnHexagons(COIN_DROP_AMOUNT);
+            }
+
+            // Player Control Inputs (WASD & IJKL)
+            if (playerTank && playerTank.hp > 0) {
+                let dx = 0;
+                let dy = 0;
+
+                if (keys['w']) dy -= 1;
+                if (keys['s']) dy += 1;
+                if (keys['a']) dx -= 1;
+                if (keys['d']) dx += 1;
+
+                if (dx !== 0 || dy !== 0) {
+                    const moveAngle = Math.atan2(dy, dx);
+                    playerTank.angle = moveAngle;
+                    playerTank.x += Math.cos(moveAngle) * playerTank.speed;
+                    playerTank.y += Math.sin(moveAngle) * playerTank.speed;
+                }
+
+                // Mouse Turret Aiming & Keyboard Directional Shooting (I, J, K, L)
+                const screenCenterX = gameCanvas.width / 2;
+                const screenCenterY = gameCanvas.height / 2;
+                mouse.worldX = playerTank.x + (mouse.x - screenCenterX);
+                mouse.worldY = playerTank.y + (mouse.y - screenCenterY);
+
+                playerTank.turretAngle = Math.atan2(mouse.worldY - playerTank.y, mouse.worldX - playerTank.x);
+
+                // Continuous Keyboard Shooting (IJKL)
+                if (keys['i']) playerTank.shoot(-Math.PI / 2); // UP
+                else if (keys['k']) playerTank.shoot(Math.PI / 2); // DOWN
+                else if (keys['j']) playerTank.shoot(Math.PI); // LEFT
+                else if (keys['l']) playerTank.shoot(0); // RIGHT
+                else if (mouse.isDown) playerTank.shoot(playerTank.turretAngle);
+            }
+
+            // Update Tanks
+            tanks.forEach(t => t.update(dt));
+
+            // Tank vs Building Collisions (Solid 15 buildings)
+            tanks.forEach(t => {
+                buildings.forEach(b => {
+                    if (!b.isEnterable) {
+                        // Clamp tank to building box
+                        const closestX = Math.max(b.x, Math.min(t.x, b.x + b.w));
+                        const closestY = Math.max(b.y, Math.min(t.y, b.y + b.h));
+                        const distX = t.x - closestX;
+                        const distY = t.y - closestY;
+                        const distance = Math.hypot(distX, distY);
+
+                        if (distance < t.radius) {
+                            const overlap = t.radius - distance;
+                            const angle = Math.atan2(distY, distX);
+                            t.x += Math.cos(angle) * overlap;
+                            t.y += Math.sin(angle) * overlap;
+                        }
+                    }
+                });
+            });
+
+            // Tank vs Tank Physics Collisions
+            for (let i = 0; i < tanks.length; i++) {
+                for (let j = i + 1; j < tanks.length; j++) {
+                    const t1 = tanks[i];
+                    const t2 = tanks[j];
+                    const dist = Math.hypot(t2.x - t1.x, t2.y - t1.y);
+                    const minDist = t1.radius + t2.radius;
+
+                    if (dist < minDist) {
+                        const overlap = minDist - dist;
+                        const angle = Math.atan2(t2.y - t1.y, t2.x - t1.x);
+                        t1.x -= Math.cos(angle) * overlap * 0.5;
+                        t1.y -= Math.sin(angle) * overlap * 0.5;
+                        t2.x += Math.cos(angle) * overlap * 0.5;
+                        t2.y += Math.sin(angle) * overlap * 0.5;
+                    }
+                }
+            }
+
+            // Update Bullets & Collisions
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                b.update();
+
+                let bulletDestroyed = false;
+
+                // Bullet vs Solid Buildings
+                buildings.forEach(bg => {
+                    if (!bg.isEnterable) {
+                        if (b.x >= bg.x && b.x <= bg.x + bg.w && b.y >= bg.y && b.y <= bg.y + bg.h) {
+                            bulletDestroyed = true;
+                            createParticles(b.x, b.y, '#94a3b8', 4);
+                        }
+                    }
+                });
+
+                // Bullet vs Tanks
+                if (!bulletDestroyed) {
+                    for (let j = 0; j < tanks.length; j++) {
+                        const t = tanks[j];
+                        if (t.hp > 0 && t !== b.owner && t.team !== b.owner.team) {
+                            const dist = Math.hypot(t.x - b.x, t.y - b.y);
+                            if (dist < t.radius + b.radius) {
+                                // Shield Check (Relikt / Blowout)
+                                if (t.shield > 0) {
+                                    t.shield--;
+                                    createParticles(b.x, b.y, '#38bdf8', 10);
+                                } else {
+                                    t.hp -= b.damage;
+                                    createParticles(b.x, b.y, '#ef4444', 8);
+                                }
+
+                                if (t.hp <= 0) {
+                                    // Tank Destroyed
+                                    b.owner.kills++;
+                                    if (b.owner.team === 'blue') teamScores.blue++;
+                                    else teamScores.red++;
+
+                                    // Steal 80% EXP
+                                    const stolenExp = Math.round(t.maxExp * 0.8);
+                                    b.owner.addExp(stolenExp);
+
+                                    // Respawn Bot Tank
+                                    setTimeout(() => {
+                                        if (isGameRunning) {
+                                            t.hp = t.maxHp;
+                                            t.x = t.team === 'blue' ? 300 : MAP_SIZE - 300;
+                                            t.y = MAP_SIZE / 2 + (Math.random() - 0.5) * 400;
+                                        }
+                                    }, 3000);
+                                }
+
+                                if (b.shape === 'triangle') {
+                                    b.hp--;
+                                    if (b.hp <= 0) bulletDestroyed = true;
+                                } else {
+                                    bulletDestroyed = true;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                // Bullet vs Hexagons
+                if (!bulletDestroyed) {
+                    for (let hIdx = coinHexes.length - 1; hIdx >= 0; hIdx--) {
+                        const h = coinHexes[hIdx];
+                        const dist = Math.hypot(h.x - b.x, h.y - b.y);
+                        if (dist < h.radius + b.radius) {
+                            h.hp -= b.damage;
+                            createParticles(b.x, b.y, '#f59e0b', 4);
+
+                            if (h.hp <= 0) {
+                                b.owner.addExp(h.expValue);
+                                if (b.owner.isPlayer && currentUser) {
+                                    currentUser.coins += h.coinValue;
+                                    saveAccounts();
+                                    updateUserHUD();
+                                }
+                                coinHexes.splice(hIdx, 1);
+                            }
+
+                            if (b.shape === 'triangle') {
+                                b.hp--;
+                                if (b.hp <= 0) bulletDestroyed = true;
+                            } else {
+                                bulletDestroyed = true;
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                if (bulletDestroyed || b.travelled >= 1500) {
+                    bullets.splice(i, 1);
+                }
+            }
+
+            // Update Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.update();
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            // Update HUD elements
+            document.getElementById('hud-blue-score').innerText = teamScores.blue;
+            document.getElementById('hud-red-score').innerText = teamScores.red;
+
+            if (matchConfig.timeLimit > 0) {
+                const mins = Math.floor(matchTimer / 60);
+                const secs = Math.floor(matchTimer % 60);
+                document.getElementById('hud-timer').innerText = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+            } else {
+                document.getElementById('hud-timer').innerText = '∞';
+            }
+
+            if (playerTank) {
+                document.getElementById('hud-hp-text').innerText = `${Math.max(0, playerTank.hp)} / ${playerTank.maxHp}`;
+                document.getElementById('hud-hp-bar').style.width = `${Math.max(0, (playerTank.hp / playerTank.maxHp) * 100)}%`;
+                document.getElementById('hud-exp-text').innerText = `${playerTank.exp} / ${playerTank.maxExp}`;
+                document.getElementById('hud-exp-bar').style.width = `${(playerTank.exp / playerTank.maxExp) * 100}%`;
+                document.getElementById('hud-player-lvl').innerText = `Lv.${playerTank.level}`;
+                document.getElementById('hud-player-tank-name').innerText = playerTank.def.name;
+            }
+        }
+
+        function endMatch() {
+            isGameRunning = false;
+            alert(`전투 종료!\n최종 스코어 - 우리 팀: ${teamScores.blue} Kills | 적 팀: ${teamScores.red} Kills`);
+            returnToLobby();
+        }
+
+
+        function renderGame() {
+            ctx.clearRect(0, 0, gameCanvas.width, gameCanvas.height);
+
+            if (!playerTank) return;
+
+            // Camera offset centering on Player Tank
+            const cameraX = playerTank.x - gameCanvas.width / 2;
+            const cameraY = playerTank.y - gameCanvas.height / 2;
+
+            ctx.save();
+            ctx.translate(-cameraX, -cameraY);
+
+            // 1. DRAW ARENA GRID & MAP BOUNDARIES
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            const gridSize = 100;
+            for (let x = 0; x <= MAP_SIZE; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, MAP_SIZE);
+                ctx.stroke();
+            }
+            for (let y = 0; y <= MAP_SIZE; y += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(MAP_SIZE, y);
+                ctx.stroke();
+            }
+
+            // Map Outer Wall Border
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(0, 0, MAP_SIZE, MAP_SIZE);
+
+            // 2. DRAW COIN HEXAGONS
+            coinHexes.forEach(h => {
+                ctx.fillStyle = '#f59e0b';
+                ctx.strokeStyle = '#b45309';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                for (let i = 0; i < 6; i++) {
+                    const rad = (i * Math.PI) / 3;
+                    const hx = h.x + Math.cos(rad) * h.radius;
+                    const hy = h.y + Math.sin(rad) * h.radius;
+                    if (i === 0) ctx.moveTo(hx, hy);
+                    else ctx.lineTo(hx, hy);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            });
+
+            // 3. DRAW BUILDINGS (SOLID)
+            buildings.forEach(b => {
+                if (!b.isEnterable) {
+                    ctx.fillStyle = '#1e293b';
+                    ctx.strokeStyle = '#475569';
+                    ctx.lineWidth = 3;
+                    ctx.fillRect(b.x, b.y, b.w, b.h);
+                    ctx.strokeRect(b.x, b.y, b.w, b.h);
+                }
+            });
+
+            // 4. DRAW AIM TRAJECTORY GUIDELINE FOR PLAYER
+            if (playerTank && playerTank.hp > 0) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(59, 130, 246, 0.5)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([8, 8]);
+                ctx.beginPath();
+                ctx.moveTo(playerTank.x, playerTank.y);
+                ctx.lineTo(
+                    playerTank.x + Math.cos(playerTank.turretAngle) * 500,
+                    playerTank.y + Math.sin(playerTank.turretAngle) * 500
+                );
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 5. DRAW BULLETS
+            bullets.forEach(b => {
+                if (b.shape === 'triangle') {
+                    ctx.fillStyle = b.owner.team === 'blue' ? '#38bdf8' : '#f43f5e';
+                    ctx.beginPath();
+                    for (let i = 0; i < 3; i++) {
+                        const rad = b.angle + (i * Math.PI * 2) / 3;
+                        const tx = b.x + Math.cos(rad) * b.radius;
+                        const ty = b.y + Math.sin(rad) * b.radius;
+                        if (i === 0) ctx.moveTo(tx, ty);
+                        else ctx.lineTo(tx, ty);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                } else {
+                    ctx.fillStyle = b.owner.team === 'blue' ? '#60a5fa' : '#f87171';
+                    ctx.beginPath();
+                    ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+
+            // 6. DRAW TANKS
+            tanks.forEach(t => {
+                if (t.hp <= 0) return;
+
+                // Hidden inside enterable building check
+                if (t.isInBuilding && t !== playerTank && t.team !== playerTank.team) {
+                    return; // Stealth!
+                }
+
+                drawTankGraphics(ctx, t.x, t.y, t.angle, t.def, t.hp / t.maxHp, false, t.turretAngle, t.team);
+            });
+
+            // 7. DRAW ENTERABLE BUILDINGS OVERLAY (ROOF / TRANSPARENT)
+            buildings.forEach(b => {
+                if (b.isEnterable) {
+                    ctx.fillStyle = 'rgba(30, 41, 59, 0.7)';
+                    ctx.strokeStyle = '#3b82f6';
+                    ctx.lineWidth = 2;
+                    ctx.fillRect(b.x, b.y, b.w, b.h);
+                    ctx.strokeRect(b.x, b.y, b.w, b.h);
+
+                    ctx.fillStyle = '#60a5fa';
+                    ctx.font = '10px Orbitron';
+                    ctx.fillText('STEALTH COVER', b.x + 10, b.y + 20);
+                }
+            });
+
+            // 8. DRAW PARTICLES
+            particles.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1.0;
+            });
+
+            ctx.restore();
+
+            // RENDER MINIMAP
+            renderMinimap();
+        }
+
+
+        function drawTankGraphics(c, x, y, bodyAngle, def, hpRatio, isPreview = false, turretAngle = 0, team = 'blue') {
+            c.save();
+            c.translate(x, y);
+
+            // Tank Color Base
+            const baseColor = isPreview ? def.color : (team === 'blue' ? '#2563eb' : '#dc2626');
+
+            // Draw Tank Tracks / Tread Base
+            c.save();
+            c.rotate(bodyAngle);
+            c.fillStyle = '#1e293b';
+            c.fillRect(-22, -18, 44, 8); // Top Track
+            c.fillRect(-22, 10, 44, 8);  // Bottom Track
+
+            // Tank Body Chassis
+            c.fillStyle = baseColor;
+            c.strokeStyle = '#0f172a';
+            c.lineWidth = 2;
+            c.beginPath();
+            c.roundRect(-20, -14, 40, 28, 4);
+            c.fill();
+            c.stroke();
+
+            // Wedge / Sloped Armor Lines
+            c.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            c.beginPath();
+            c.moveTo(5, -14);
+            c.lineTo(18, 0);
+            c.lineTo(5, 14);
+            c.stroke();
+            c.restore();
+
+            // Draw Turret Barrel & Gun
+            c.save();
+            c.rotate(isPreview ? 0 : turretAngle);
+
+            // Main Barrel
+            c.fillStyle = '#475569';
+            c.fillRect(0, -3, 28, 6);
+
+            // Turret Center Dome
+            c.fillStyle = '#334155';
+            c.strokeStyle = '#0f172a';
+            c.lineWidth = 2;
+            c.beginPath();
+            c.arc(0, 0, 11, 0, Math.PI * 2);
+            c.fill();
+            c.stroke();
+
+            c.restore();
+
+            // Draw HP Bar Overhead
+            if (!isPreview) {
+                c.fillStyle = 'rgba(15, 23, 42, 0.8)';
+                c.fillRect(-20, -28, 40, 5);
+                c.fillStyle = hpRatio > 0.5 ? '#10b981' : hpRatio > 0.2 ? '#f59e0b' : '#ef4444';
+                c.fillRect(-20, -28, 40 * Math.max(0, hpRatio), 5);
+            }
+
+            c.restore();
+        }
+
+
+        function renderMinimap() {
+            minimapCtx.clearRect(0, 0, minimapCanvas.width, minimapCanvas.height);
+
+            const scale = minimapCanvas.width / MAP_SIZE;
+
+            // Minimap Background Grid
+            minimapCtx.fillStyle = '#090d16';
+            minimapCtx.fillRect(0, 0, minimapCanvas.width, minimapCanvas.height);
+
+            // Render Enterable Buildings
+            minimapCtx.fillStyle = '#1e3a8a';
+            buildings.forEach(b => {
+                if (b.isEnterable) {
+                    minimapCtx.fillRect(b.x * scale, b.y * scale, b.w * scale, b.h * scale);
+                }
+            });
+
+            // Render Tanks
+            tanks.forEach(t => {
+                if (t.hp <= 0) return;
+                if (t.isInBuilding && t !== playerTank) return; // Hidden on minimap
+
+                minimapCtx.fillStyle = t.isPlayer ? '#f59e0b' : (t.team === 'blue' ? '#3b82f6' : '#ef4444');
+                minimapCtx.beginPath();
+                minimapCtx.arc(t.x * scale, t.y * scale, t.isPlayer ? 4 : 2.5, 0, Math.PI * 2);
+                minimapCtx.fill();
+            });
+        }
+    </script>
+</body>
+</html>
